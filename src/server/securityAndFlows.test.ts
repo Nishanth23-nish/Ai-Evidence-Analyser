@@ -441,16 +441,30 @@ test('critical security and investigation workflows end-to-end', async () => {
   assert.equal(afterLogout.status, 401);
 });
 
-test('storage path boundary and Supabase bucket candidate resolution', () => {
-  assert.throws(() => storageModule.assertSafeStoredPath('../.env'), /Invalid storage path boundary/);
-  assert.throws(() => storageModule.assertSafeStoredPath('/etc/passwd'), /Invalid storage path boundary/);
-  assert.throws(() => storageModule.assertSafeStoredPath('dir\\file.png'), /Invalid storage path boundary/);
+test('storage path boundary and Supabase bucket resolution', () => {
+  assert.throws(() => storageModule.sanitizeRelativeStorageKey('../.env'), /Invalid storage path boundary/);
+  assert.throws(() => storageModule.resolvePrivateStoragePath('../.env'), /Invalid storage path boundary/);
+  assert.throws(() => storageModule.resolvePrivateStoragePath('/'), /Invalid storage path boundary/);
   assert.equal(
-    storageModule.assertSafeStoredPath('EVD-DEMO-001_v1_sample.png'),
+    storageModule.sanitizeRelativeStorageKey('EVD-DEMO-001_v1_sample.png'),
     'EVD-DEMO-001_v1_sample.png'
   );
+  assert.equal(
+    storageModule.sanitizeRelativeStorageKey('dir\\EVD-DEMO-001_v1_sample.png'),
+    'dir/EVD-DEMO-001_v1_sample.png'
+  );
 
-  const candidates = supabaseModule.getSupabaseStorageBucketCandidates();
-  assert.ok(candidates.includes('evidence-vault'));
-  assert.ok(candidates.includes('Evidance'));
+  const prevBucket = process.env.SUPABASE_STORAGE_BUCKET;
+  try {
+    delete process.env.SUPABASE_STORAGE_BUCKET;
+    assert.equal(supabaseModule.getSupabaseStorageBucket(), 'evidence-vault');
+    process.env.SUPABASE_STORAGE_BUCKET = 'Evidance';
+    assert.equal(supabaseModule.getSupabaseStorageBucket(), 'Evidance');
+  } finally {
+    if (prevBucket === undefined) {
+      delete process.env.SUPABASE_STORAGE_BUCKET;
+    } else {
+      process.env.SUPABASE_STORAGE_BUCKET = prevBucket;
+    }
+  }
 });

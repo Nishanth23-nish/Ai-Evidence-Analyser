@@ -43,7 +43,7 @@ async function startServer() {
 
   const portArgIdx = process.argv.indexOf('--port');
   const cliPort = portArgIdx >= 0 ? Number(process.argv[portArgIdx + 1]) : NaN;
-  const port = Number.isFinite(cliPort)
+  const port = Number(process.env.PORT) || 3000;
     ? cliPort
     : isProd
     ? Number(process.env.PORT || 3000)
