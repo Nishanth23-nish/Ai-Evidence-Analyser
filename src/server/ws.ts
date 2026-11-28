@@ -21,7 +21,10 @@ export function setupWebSocketServer(server: HttpServer): void {
   const wss = new WebSocketServer({ server, path: '/ws' });
   activeWss = wss;
 
-  wss.on('error', (err) => {
+  wss.on('error', (err: NodeJS.ErrnoException) => {
+    if (err.code === 'EADDRINUSE') {
+      return;
+    }
     console.error('WebSocket server error:', err.message);
   });
 

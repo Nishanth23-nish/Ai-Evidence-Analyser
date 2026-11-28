@@ -1,4 +1,4 @@
-import * as archiver from 'archiver';
+import { ZipArchiveBuilder } from './zipArchive';
 import fs from 'fs';
 import path from 'path';
 import type { Express, Response } from 'express';
@@ -2238,7 +2238,7 @@ export function registerOperationsAndAdminRoutes(app: Express): void {
         res.setHeader('Content-Type', 'application/zip');
         res.setHeader('Content-Disposition', `attachment; filename="${backupFilename}"`);
 
-        const archive = new archiver.ZipArchive();
+        const archive = new ZipArchiveBuilder();
         archive.on('error', (err: Error) => {
           if (!res.headersSent) {
             res.status(500).json({ error: err.message });
@@ -2353,8 +2353,6 @@ export function registerOperationsAndAdminRoutes(app: Express): void {
           }
         }
 
-        await archive.finalize();
-
         const cleanupTemp = () => {
           try {
             if (fs.existsSync(tempBackupPath)) {
@@ -2365,8 +2363,13 @@ export function registerOperationsAndAdminRoutes(app: Express): void {
           }
         };
 
-        res.on('finish', cleanupTemp);
         res.on('close', cleanupTemp);
+
+        try {
+          await archive.finalize();
+        } finally {
+          cleanupTemp();
+        }
 
         await recordAuditLog({
           user: req.user,
