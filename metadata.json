@@ -1,0 +1,6 @@
+{
+  "name": "AI Evidence Analyzer",
+  "description": "Intelligence Behind Every Evidence — Forensic Investigation & Digital Evidence Analysis Platform",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
