@@ -1,6 +1,47 @@
+import dns from 'dns';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
+try {
+  dns.setDefaultResultOrder('ipv4first');
+} catch {
+  // Ignore on runtimes that do not support setDefaultResultOrder
+}
+
 let cachedAdminClient: SupabaseClient | null = null;
+
+function isTransientNetworkError(message: string): boolean {
+  return /fetch failed|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|network|socket/i.test(
+    message
+  );
+}
+
+async function withNetworkRetry<T extends { error?: { message: string } | null }>(
+  operation: () => PromiseLike<T>,
+  attempts = 4
+): Promise<T> {
+  let lastResult: T | undefined;
+  let lastErr: unknown;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      const result = await operation();
+      if (!result.error || !isTransientNetworkError(result.error.message)) {
+        return result;
+      }
+      lastResult = result;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (!isTransientNetworkError(msg)) {
+        throw err;
+      }
+      lastErr = err;
+    }
+    if (i < attempts - 1) {
+      await new Promise((resolve) => setTimeout(resolve, 400 * Math.pow(2, i)));
+    }
+  }
+  if (lastResult) return lastResult;
+  throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
+}
 
 export function getSupabaseConfig(): {
   url: string;
@@ -91,14 +132,18 @@ export async function assertSupabaseReady(): Promise<void> {
   }
 
   const client = requireSupabaseAdmin();
-  const { error: schemaErr } = await client.from('roles').select('id').limit(1);
+  const { error: schemaErr } = await withNetworkRetry(() =>
+    client.from('roles').select('id').limit(1)
+  );
   if (schemaErr) {
     throw new Error(
       `Supabase schema check failed (${schemaErr.message}). Apply supabase/migrations/001_initial_schema.sql first; silent fallback to SQLite is disabled.`
     );
   }
 
-  const { data: bucket, error: bucketErr } = await client.storage.getBucket(storageBucket);
+  const { data: bucket, error: bucketErr } = await withNetworkRetry(() =>
+    client.storage.getBucket(storageBucket)
+  );
   if (bucketErr || !bucket) {
     throw new Error(
       `Supabase private bucket "${storageBucket}" check failed (${bucketErr?.message || 'not found'}).`
